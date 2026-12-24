@@ -18,7 +18,23 @@ const server = http.createServer((req, res) => {
 
         req.on("end", async () => {
             try {
-                const { message } = JSON.parse(body);
+                const { message, language } = JSON.parse(body);
+
+                const languages = {
+                    uz: "o‘zbek tilida",
+                    ru: "rus tilida",
+                    en: "ingliz tilida"
+                };
+
+                const selectedLanguage = languages[language] || languages.uz;
+
+                const prompt = `
+Sen OZKARAI nomli aqlli AI yordamchisan.
+Foydalanuvchiga faqat ${selectedLanguage} javob ber.
+Javoblaring tushunarli, foydali va samimiy bo‘lsin.
+
+Foydalanuvchi savoli: ${message}
+`;
 
                 const response = await fetch(
                     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
@@ -30,7 +46,7 @@ const server = http.createServer((req, res) => {
                         },
                         body: JSON.stringify({
                             contents: [{
-                                parts: [{ text: message }]
+                                parts: [{ text: prompt }]
                             }]
                         })
                     }
@@ -39,7 +55,7 @@ const server = http.createServer((req, res) => {
                 const data = await response.json();
 
                 if (!response.ok) {
-                    throw new Error(data.error?.message || "Gemini API xatosi");
+                    throw new Error(data.error?.message || "AI xatosi");
                 }
 
                 const answer =
@@ -49,12 +65,14 @@ const server = http.createServer((req, res) => {
                 res.writeHead(200, {
                     "Content-Type": "application/json; charset=utf-8"
                 });
+
                 res.end(JSON.stringify({ answer }));
 
             } catch (error) {
                 res.writeHead(500, {
                     "Content-Type": "application/json; charset=utf-8"
                 });
+
                 res.end(JSON.stringify({ error: error.message }));
             }
         });
