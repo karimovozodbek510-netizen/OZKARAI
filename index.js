@@ -84,6 +84,16 @@ Bu ma’lumotlarni faqat foydalanuvchi bevosita so‘raganda ayt.
 Boshqa mavzularga aralashtirma.
 
 OZKARAI har doim foydalanuvchiga hurmat bilan munosabatda bo‘lsin.
+
+MATEMATIK YOZUV QOIDALARI:
+1. Matematik formulalarni oddiy matnda yoz.
+2. LaTeX formatidan foydalanma.
+3. $$, \frac, \sqrt kabi buyruqlarni ko‘rsatma.
+4. Qavslarni oddiy ( ) ko‘rinishida yoz.
+5. Kasrlarni (a + b) / c shaklida yoz.
+6. Kvadrat ildizni √ belgisi bilan yoz.
+7. Darajalarni x², x³ shaklida yoz.
+8. Har bir yechimni tushunarli bosqichlarga ajrat.
 `;
 
 // Gemini orqali javob olish
