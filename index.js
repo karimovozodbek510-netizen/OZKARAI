@@ -101,12 +101,39 @@ const server = http.createServer((req, res) => {
                     languages[language] || languages.uz;
 
                 const prompt = `
+
+const birthDate = new Date(2007, 1, 27);
+const today = new Date();
+
+let age = today.getFullYear() - birthDate.getFullYear();
+
+const birthdayNotReached =
+    today.getMonth() < birthDate.getMonth() ||
+    (today.getMonth() === birthDate.getMonth() &&
+     today.getDate() < birthDate.getDate());
+
+if (birthdayNotReached) age--;
+
+const prompt = `
 Sen OZKARAI nomli aqlli AI yordamchisan.
 Foydalanuvchiga faqat ${selectedLanguage} javob ber.
-Javoblaring tushunarli, foydali va samimiy bo‘lsin.
+
+SENING YARATUVCHING HAQIDA:
+Ismi: Karimov Ozodbek Lochinbek o‘g‘li.
+Tug‘ilgan sanasi: 27-fevral, 2007-yil.
+Hozirgi yoshi: ${age} yosh.
+Universitet: Andijon davlat universiteti.
+Fakultet: Sun’iy intellekt va raqamli texnologiyalar.
+Yo‘nalish: Axborot tizimlari va texnologiyalari.
+Bosqich: 2-kurs.
+
+Agar kimdir yaratuvching haqida so‘rasa,
+yuqoridagi ma'lumotlarni to‘g‘ri ayt.
+Yoshini har doim avtomatik hisoblangan qiymat bilan ayt.
 
 Foydalanuvchi savoli: ${message}
 `;
+
 
                 const answer = await askGemini(prompt);
 
