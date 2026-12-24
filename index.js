@@ -2,230 +2,268 @@
 const http = require("http");
 
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.GEMINI_API_KEY;
 
-const birthDate = new Date(2007, 1, 27);
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
-function getAge() {
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
+const GEMINI_URL =
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
-    const birthdayNotReached =
-        today.getMonth() < birthDate.getMonth() ||
-        (today.getMonth() === birthDate.getMonth() &&
-        today.getDate() < birthDate.getDate());
+// Uchta til
+const languages = {
+  uz: "O‘zbek tilida",
+  ru: "Rus tilida",
+  en: "Ingliz tilida"
+};
 
-    if (birthdayNotReached) age--;
+// OZKARAI asosiy qoidalari
+const SYSTEM_PROMPT = `
+SENING NOMING: OZKARAI.
 
-    return age;
-}
+SENING VAZIFANG:
+Foydalanuvchilarga aqlli, aniq, tushunarli va foydali yordam berish.
 
-function getTashkentTime() {
-    return new Date().toLocaleString("uz-UZ", {
-        timeZone: "Asia/Tashkent",
-        dateStyle: "full",
-        timeStyle: "medium"
-    });
-}
+ASOSIY QOIDALAR:
+1. Faqat foydalanuvchi so‘ragan mavzuga javob ber.
+2. Keraksiz qo‘shimcha ma’lumot yozma.
+3. Bilmagan ma’lumotingni o‘ylab topma.
+4. Javoblarni imkon qadar to‘liq va tushunarli ber.
+5. Savolga mos misollar keltir.
+6. Foydalanuvchi tanlagan tilda javob ber.
+7. Javob oxirida o‘zing yoki yaratuvching haqida keraksiz ma’lumot qo‘shma.
 
-async function askGemini(prompt) {
-    if (!API_KEY) {
-        throw new Error("GEMINI_API_KEY sozlanmagan");
-    }
+MATEMATIKA:
+- Oddiy arifmetik amallarni bajar.
+- Tenglamalar va tengsizliklarni yech.
+- Matritsalar va determinantlarni tushuntir.
+- Hosila, integral va limitlarni yech.
+- Geometriya, algebra va trigonometriyaga yordam ber.
+- Murakkab masalalarni bosqichma-bosqich yech.
+- Hisoblash jarayonini tushuntir.
+- Natijani tekshirishga harakat qil.
 
-    const url =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" +
-        API_KEY;
+PYTHON:
+- Python dasturlash tilida kod yoz.
+- Koddagi xatolarni top va tuzat.
+- Kodni satrma-satr tushuntir.
+- Algoritmlar va ma’lumotlar tuzilmalarini o‘rgat.
+- Boshlovchilar uchun sodda misollar keltir.
+- Murakkab loyihalarni yaratishda yordam ber.
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-            const response = await fetch(url, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [{ text: prompt }]
-                    }],
-                    generationConfig: {
-                        temperature: 0.7,
-                        maxOutputTokens: 2048
-                    }
-                })
-            });
+BOSHQA DASTURLASH TILLARI:
+- C++
+- JavaScript
+- HTML
+- CSS
+- Java
+- SQL
+- PHP
+- C#
+- Boshqa mashhur dasturlash tillari.
 
-            const data = await response.json();
+Dastur kodlarini kod blokida ko‘rsat.
+Kodning qayerda va qanday ishlashini tushuntir.
+Xato bo‘lsa, sababini va to‘g‘ri variantini ko‘rsat.
 
-            if (!response.ok) {
-                throw new Error(
-                    data.error?.message || "Gemini API xatosi"
-                );
+MURAKKAB MAVZULAR:
+- Informatika
+- Kompyuter texnologiyalari
+- Sun’iy intellekt
+- Fizika
+- Kimyo
+- Tarix
+- Fan va texnika
+- Universitet mavzulari.
+
+Murakkab mavzularni oddiy tilda tushuntir.
+Zarur bo‘lsa, misollar bilan izohla.
+
+YARATUVCHING HAQIDA:
+Yaratuvchingning ismi OZODBEK KARIMOV.
+U ANDIJON DAVLAT UNIVERSITETIDA tahsil oladi.
+Bu ma’lumotlarni faqat foydalanuvchi bevosita so‘raganda ayt.
+Boshqa mavzularga aralashtirma.
+
+OZKARAI har doim foydalanuvchiga hurmat bilan munosabatda bo‘lsin.
+`;
+
+// Gemini orqali javob olish
+async function askGemini(message, language) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("GEMINI_API_KEY sozlanmagan.");
+  }
+
+  const selectedLanguage = languages[language] || languages.uz;
+
+  const prompt = `
+${SYSTEM_PROMPT}
+
+JAVOB TILI: ${selectedLanguage}.
+
+Foydalanuvchining savoli:
+${message}
+
+Faqat savolga tegishli, aniq va foydali javob ber.
+`;
+
+  let lastError;
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch(
+        `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: prompt
+                  }
+                ]
+              }
+            ],
+            generationConfig: {
+              temperature: 0.5,
+              maxOutputTokens: 4096
             }
-
-            const answer =
-                data.candidates?.[0]?.content?.parts
-                    ?.map(part => part.text || "")
-                    .join("")
-                    .trim();
-
-            if (!answer) {
-                throw new Error("AI javob qaytarmadi");
-            }
-
-            return answer;
-
-        } catch (error) {
-            if (attempt === 2) throw error;
-            await new Promise(resolve =>
-                setTimeout(resolve, (attempt + 1) * 2000)
-            );
+          })
         }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        const errorMessage =
+          data.error?.message || "Gemini server xatosi";
+
+        if (
+          response.status === 429 ||
+          response.status >= 500
+        ) {
+          throw new Error(errorMessage);
+        }
+
+        throw new Error(errorMessage);
+      }
+
+      const answer =
+        data.candidates?.[0]?.content?.parts
+          ?.map(part => part.text || "")
+          .join("")
+          .trim();
+
+      if (!answer) {
+        throw new Error("AI javob qaytarmadi.");
+      }
+
+      return answer;
+
+    } catch (error) {
+      lastError = error;
+
+      if (attempt < 2) {
+        await new Promise(resolve =>
+          setTimeout(resolve, (attempt + 1) * 2000)
+        );
+      }
     }
+  }
+
+  throw lastError || new Error("AI bilan aloqa amalga oshmadi.");
 }
 
+// HTTP server
 const server = http.createServer(async (req, res) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader(
-        "Access-Control-Allow-Methods",
-        "POST, OPTIONS, GET"
-    );
-    res.setHeader(
-        "Access-Control-Allow-Headers",
-        "Content-Type"
-    );
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, OPTIONS"
+  );
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    "Content-Type"
+  );
 
-    if (req.method === "OPTIONS") {
-        res.writeHead(204);
-        return res.end();
-    }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    return res.end();
+  }
 
-    if (req.method === "GET" && req.url === "/") {
-        res.writeHead(200, {
-            "Content-Type": "text/plain; charset=utf-8"
-        });
-        return res.end("OZKARAI server ishlayapti!");
-    }
+  if (req.method === "GET" && req.url === "/") {
+    res.writeHead(200, {
+      "Content-Type": "text/plain; charset=utf-8"
+    });
 
-    if (req.method !== "POST" || req.url !== "/chat") {
-        res.writeHead(404);
-        return res.end("Sahifa topilmadi");
-    }
+    return res.end("OZKARAI server ishlayapti!");
+  }
 
+  if (req.method === "POST" && req.url === "/chat") {
     let body = "";
 
     req.on("data", chunk => {
-        body += chunk;
+      body += chunk;
 
-        if (body.length > 100000) {
-            req.destroy();
-        }
+      if (body.length > 100000) {
+        req.destroy();
+      }
     });
 
     req.on("end", async () => {
-        try {
-            const { message, language = "uz" } =
-                JSON.parse(body);
+      try {
+        const parsed = JSON.parse(body);
 
-            if (!message || !message.trim()) {
-                res.writeHead(400, {
-                    "Content-Type": "application/json"
-                });
-                return res.end(JSON.stringify({
-                    error: "Savol yozilmadi"
-                }));
-            }
+        const message = String(parsed.message || "").trim();
+        const language = String(parsed.language || "uz");
 
-            const languages = {
-                uz: "O‘zbek tilida",
-                ru: "Rus tilida",
-                en: "Ingliz tilida"
-            };
+        if (!message) {
+          res.writeHead(400, {
+            "Content-Type": "application/json; charset=utf-8"
+          });
 
-            const currentTime = getTashkentTime();
-            const age = getAge();
-
-            const prompt = `
-Sen OZKARAI nomli aqlli sun'iy intellekt yordamchisisan.
-
-JAVOB BERISH QOIDALARI:
-
-1. Har bir savolga aniq, tushunarli va to‘liq javob ber.
-2. Faqat foydalanuvchining savoliga tegishli mavzuda gapir.
-3. Savolga aloqasi bo‘lmagan ma'lumotlarni qo‘shma.
-4. Alisher Navoiy yoki boshqa tarixiy shaxslar haqida so‘ralsa, faqat ular haqida javob ber.
-5. Yaratuvching haqidagi ma'lumotlarni faqat bevosita so‘ralganda ayt.
-6. Har bir javob oxirida o‘zing yoki yaratuvching haqida keraksiz ma'lumot yozma.
-7. Javobni chala qoldirma.
-8. Bilmagan ma'lumotingni to‘qib chiqarma.
-9. Foydalanuvchiga hurmat bilan, sodda va tabiiy javob ber.
-
-MATEMATIKA:
-
-Matematik misollarni bosqichma-bosqich yech.
-Hisoblashlarni tekshir.
-Oxirida aniq javobni ko‘rsat.
-
-DASTURLASH:
-
-Kodlarni tushunarli yoz.
-Xatolarni top va tuzat.
-Kerak bo‘lsa, kodning to‘liq ishlaydigan variantini ber.
-
-VAQT:
-
-Hozirgi Toshkent vaqti:
-${currentTime}
-
-Agar foydalanuvchi hozirgi vaqtni so‘rasa,
-yuqoridagi vaqtga asoslanib javob ber.
-Vaqtni o‘zingdan to‘qib chiqarma.
-
-YARATUVCHI HAQIDA MA'LUMOT:
-
-Ismi: Karimov Ozodbek Lochinbek o‘g‘li.
-Tug‘ilgan sanasi: 27-fevral, 2007-yil.
-Hozirgi yoshi: ${age}.
-Universitet: Andijon davlat universiteti.
-Fakultet: Sun’iy intellekt va raqamli texnologiyalar fakulteti.
-Yo‘nalish: Axborot tizimlari va texnologiyalari.
-Bosqich: 2-kurs.
-OZKARAI nomi Ozodbek Karimov va AI so‘zlaridan shakllangan.
-
-Bu ma'lumotlarni faqat foydalanuvchi yaratuvching
-yoki OZKARAI nomining ma'nosi haqida bevosita
-so‘raganida ishlat.
-
-JAVOB TILI:
-
-${languages[language] || languages.uz}
-
-Foydalanuvchi savoli:
-${message}
-`;
-
-            const answer = await askGemini(prompt);
-
-            res.writeHead(200, {
-                "Content-Type": "application/json; charset=utf-8"
-            });
-
-            res.end(JSON.stringify({ answer }));
-
-        } catch (error) {
-            console.error("Xatolik:", error.message);
-
-            res.writeHead(500, {
-                "Content-Type": "application/json; charset=utf-8"
-            });
-
-            res.end(JSON.stringify({
-                error: "OZKARAI hozir javob bera olmadi. Qayta urinib ko‘ring."
-            }));
+          return res.end(JSON.stringify({
+            error: "Iltimos, xabar yozing."
+          }));
         }
+
+        const answer = await askGemini(message, language);
+
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8"
+        });
+
+        res.end(JSON.stringify({
+          answer
+        }));
+
+      } catch (error) {
+        console.error("OZKARAI xatosi:", error.message);
+
+        res.writeHead(500, {
+          "Content-Type": "application/json; charset=utf-8"
+        });
+
+        res.end(JSON.stringify({
+          error: "Hozircha javob olishda xatolik yuz berdi. Birozdan keyin qayta urinib ko‘ring."
+        }));
+      }
     });
+
+    return;
+  }
+
+  res.writeHead(404, {
+    "Content-Type": "application/json; charset=utf-8"
+  });
+
+  res.end(JSON.stringify({
+    error: "Sahifa topilmadi."
+  }));
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log("OZKARAI server ishga tushdi:", PORT);
+  console.log(`OZKARAI server ${PORT} portda ishlayapti.`);
 });
