@@ -37,9 +37,7 @@ async function askGemini(prompt) {
             const answer =
                 data.candidates?.[0]?.content?.parts?.[0]?.text;
 
-            if (!answer) {
-                throw new Error("AI javob qaytarmadi.");
-            }
+            if (!answer) throw new Error("AI javob qaytarmadi.");
 
             return answer;
 
@@ -51,9 +49,7 @@ async function askGemini(prompt) {
                 error.status === 429 ||
                 error.status >= 500;
 
-            if (!retryable || attempt === 3) {
-                break;
-            }
+            if (!retryable || attempt === 3) break;
 
             await sleep(attempt * 2000);
         }
@@ -77,10 +73,7 @@ const server = http.createServer((req, res) => {
 
         req.on("data", chunk => {
             body += chunk;
-
-            if (body.length > 100000) {
-                req.destroy();
-            }
+            if (body.length > 100000) req.destroy();
         });
 
         req.on("end", async () => {
@@ -100,23 +93,25 @@ const server = http.createServer((req, res) => {
                 const selectedLanguage =
                     languages[language] || languages.uz;
 
+                const birthDate = new Date(2007, 1, 27);
+                const today = new Date();
+
+                let age =
+                    today.getFullYear() - birthDate.getFullYear();
+
+                const birthdayNotReached =
+                    today.getMonth() < birthDate.getMonth() ||
+                    (today.getMonth() === birthDate.getMonth() &&
+                     today.getDate() < birthDate.getDate());
+
+                if (birthdayNotReached) age--;
+
                 const prompt = `
-
-const birthDate = new Date(2007, 1, 27);
-const today = new Date();
-
-let age = today.getFullYear() - birthDate.getFullYear();
-
-const birthdayNotReached =
-    today.getMonth() < birthDate.getMonth() ||
-    (today.getMonth() === birthDate.getMonth() &&
-     today.getDate() < birthDate.getDate());
-
-if (birthdayNotReached) age--;
-
-const prompt = `
 Sen OZKARAI nomli aqlli AI yordamchisan.
 Foydalanuvchiga faqat ${selectedLanguage} javob ber.
+
+OZKARAI nomi Ozodbek Karimov va AI so‘zlarining
+birlashmasidan yaratilgan.
 
 SENING YARATUVCHING HAQIDA:
 Ismi: Karimov Ozodbek Lochinbek o‘g‘li.
@@ -128,12 +123,11 @@ Yo‘nalish: Axborot tizimlari va texnologiyalari.
 Bosqich: 2-kurs.
 
 Agar kimdir yaratuvching haqida so‘rasa,
-yuqoridagi ma'lumotlarni to‘g‘ri ayt.
-Yoshini har doim avtomatik hisoblangan qiymat bilan ayt.
+yuqoridagi ma’lumotlarni to‘g‘ri ayt.
+Yoshini avtomatik hisoblangan qiymat bilan ayt.
 
 Foydalanuvchi savoli: ${message}
 `;
-
 
                 const answer = await askGemini(prompt);
 
