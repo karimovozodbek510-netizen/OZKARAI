@@ -2,7 +2,12 @@
 const http = require("http");
 
 const PORT = process.env.PORT || 3000;
+
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
 
 const GEMINI_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
@@ -83,7 +88,18 @@ OZKARAI har doim foydalanuvchiga hurmat bilan munosabatda bo‘lsin.
 `;
 
 
-// XAVFSIZ SUHBAT TARIXINI TAYYORLASH
+// JSON JAVOB
+
+function sendJSON(res, status, data) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8"
+  });
+
+  res.end(JSON.stringify(data));
+}
+
+
+// SUHBAT TARIXI
 
 function prepareHistory(history) {
   if (!Array.isArray(history)) return [];
@@ -103,16 +119,12 @@ function prepareHistory(history) {
     if (
       result.length === 0 &&
       item.role !== "user"
-    ) {
-      continue;
-    }
+    ) continue;
 
     if (
       result.length > 0 &&
       result[result.length - 1].role === item.role
-    ) {
-      continue;
-    }
+    ) continue;
 
     result.push({
       role: item.role,
@@ -122,7 +134,6 @@ function prepareHistory(history) {
     });
   }
 
-  // Tugallanmagan oxirgi user xabarini olib tashlash
   if (result.length && result[result.length - 1].role === "user") {
     result.pop();
   }
@@ -141,15 +152,11 @@ async function askGemini(message, language, history = []) {
   const selectedLanguage =
     languages[language] || languages.uz;
 
-  const safeHistory = prepareHistory(history);
-
   const contents = [
-    ...safeHistory,
+    ...prepareHistory(history),
     {
       role: "user",
-      parts: [{
-        text: message
-      }]
+      parts: [{ text: message }]
     }
   ];
 
@@ -161,11 +168,9 @@ async function askGemini(message, language, history = []) {
         `${GEMINI_URL}?key=${GEMINI_API_KEY}`,
         {
           method: "POST",
-
           headers: {
             "Content-Type": "application/json"
           },
-
           body: JSON.stringify({
             systemInstruction: {
               parts: [{
@@ -176,9 +181,7 @@ async function askGemini(message, language, history = []) {
                   "."
               }]
             },
-
             contents,
-
             generationConfig: {
               temperature: 0.5,
               maxOutputTokens: 4096
@@ -227,6 +230,120 @@ async function askGemini(message, language, history = []) {
 }
 
 
+// ADMIN HUQUQINI TEKSHIRISH
+
+async function verifyAdmin(req) {
+  if (
+    !SUPABASE_URL ||
+    !SUPABASE_ANON_KEY ||
+    !ADMIN_EMAIL
+  ) {
+    return null;
+  }
+
+  const authorization = req.headers.authorization || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    return null;
+  }
+
+  const token = authorization.slice(7);
+
+  const response = await fetch(
+    `${SUPABASE_URL}/auth/v1/user`,
+    {
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": `Bearer ${token}`
+      }
+    }
+  );
+
+  if (!response.ok) return null;
+
+  const user = await response.json();
+
+  if (
+    !user.email ||
+    user.email.trim().toLowerCase() !== ADMIN_EMAIL
+  ) {
+    return null;
+  }
+
+  return user;
+}
+
+
+// SUPABASE ADMIN SO'ROVLARI
+
+async function supabaseAdminFetch(path) {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+    throw new Error("Supabase admin kaliti sozlanmagan.");
+  }
+
+  const response = await fetch(
+    `${SUPABASE_URL}${path}`,
+    {
+      headers: {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": `Bearer ${SUPABASE_SECRET_KEY}`,
+        "Content-Type": "application/json"
+      }
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || data.msg || "Supabase so'rovida xatolik."
+    );
+  }
+
+  return data;
+}
+
+
+// ADMIN MA'LUMOTLARI
+
+async function getAdminData() {
+  const usersData = await supabaseAdminFetch(
+    "/auth/v1/admin/users?page=1&per_page=100"
+  );
+
+  const messagesData = await supabaseAdminFetch(
+    "/rest/v1/ozkarai_messages?select=id,user_id,role,content,created_at&order=created_at.desc&limit=500"
+  );
+
+  const users = (usersData.users || []).map(user => ({
+    id: user.id,
+    email: user.email || "",
+    created_at: user.created_at || null,
+    last_sign_in_at: user.last_sign_in_at || null,
+    confirmed: Boolean(user.email_confirmed_at)
+  }));
+
+  const messages = Array.isArray(messagesData)
+    ? messagesData.map(message => ({
+        id: message.id,
+        user_id: message.user_id,
+        role: message.role,
+        content: message.content,
+        created_at: message.created_at
+      }))
+    : [];
+
+  return {
+    users,
+    messages,
+    statistics: {
+      totalUsers: usersData.total || users.length,
+      totalMessages: messages.length
+    }
+  };
+}
+
+
 // HTTP SERVER
 
 const server = http.createServer(async (req, res) => {
@@ -240,7 +357,7 @@ const server = http.createServer(async (req, res) => {
 
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Content-Type"
+    "Content-Type, Authorization"
   );
 
   if (req.method === "OPTIONS") {
@@ -248,16 +365,57 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  if (req.method === "GET" && req.url === "/") {
-    res.writeHead(200, {
-      "Content-Type": "text/plain; charset=utf-8"
-    });
+  const url = new URL(
+    req.url,
+    `http://${req.headers.host || "localhost"}`
+  );
 
-    return res.end("OZKARAI server ishlayapti!");
+  // SERVER HOLATI
+
+  if (req.method === "GET" && url.pathname === "/") {
+    return sendJSON(res, 200, {
+      status: "online",
+      name: "OZKARAI",
+      message: "OZKARAI server ishlayapti!"
+    });
   }
 
-  if (req.method === "POST" && req.url === "/chat") {
 
+  // HIMOYALANGAN ADMIN API
+
+  if (
+    req.method === "GET" &&
+    url.pathname === "/admin/data"
+  ) {
+    try {
+      const admin = await verifyAdmin(req);
+
+      if (!admin) {
+        return sendJSON(res, 403, {
+          error: "Admin huquqi mavjud emas."
+        });
+      }
+
+      const data = await getAdminData();
+
+      return sendJSON(res, 200, data);
+
+    } catch (error) {
+      console.error("Admin API:", error.message);
+
+      return sendJSON(res, 500, {
+        error: "Admin ma'lumotlarini olishda xatolik."
+      });
+    }
+  }
+
+
+  // AI CHAT
+
+  if (
+    req.method === "POST" &&
+    url.pathname === "/chat"
+  ) {
     let body = "";
 
     req.on("data", chunk => {
@@ -269,7 +427,6 @@ const server = http.createServer(async (req, res) => {
     });
 
     req.on("end", async () => {
-
       try {
         const parsed = JSON.parse(body);
 
@@ -284,13 +441,9 @@ const server = http.createServer(async (req, res) => {
         const history = parsed.history;
 
         if (!message) {
-          res.writeHead(400, {
-            "Content-Type": "application/json; charset=utf-8"
-          });
-
-          return res.end(JSON.stringify({
+          return sendJSON(res, 400, {
             error: "Iltimos, xabar yozing."
-          }));
+          });
         }
 
         const answer = await askGemini(
@@ -299,42 +452,29 @@ const server = http.createServer(async (req, res) => {
           history
         );
 
-        res.writeHead(200, {
-          "Content-Type": "application/json; charset=utf-8"
-        });
-
-        res.end(JSON.stringify({
+        return sendJSON(res, 200, {
           answer
-        }));
+        });
 
       } catch (error) {
+        console.error("OZKARAI xatosi:", error.message);
 
-        console.error(
-          "OZKARAI xatosi:",
-          error.message
-        );
-
-        res.writeHead(500, {
-          "Content-Type": "application/json; charset=utf-8"
-        });
-
-        res.end(JSON.stringify({
+        return sendJSON(res, 500, {
           error:
             "Hozircha javob olishda xatolik yuz berdi. Birozdan keyin qayta urinib ko‘ring."
-        }));
+        });
       }
     });
 
     return;
   }
 
-  res.writeHead(404, {
-    "Content-Type": "application/json; charset=utf-8"
-  });
 
-  res.end(JSON.stringify({
+  // TOPILMAGAN SAHIFA
+
+  return sendJSON(res, 404, {
     error: "Sahifa topilmadi."
-  }));
+  });
 });
 
 
